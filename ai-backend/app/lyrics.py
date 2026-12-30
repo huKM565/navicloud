@@ -78,7 +78,7 @@ def clean_whisper_lrc_with_llm(lrc_text: str, artist: str, title: str, llm: LlmC
     )
     user = f"Трек: {artist} - {title}\n\n{lrc_text[:12000]}"
     try:
-        cleaned = llm.chat(system, user, temperature=0.15, max_tokens=4000)
+        cleaned = llm.chat(system, user, temperature=0.15)
         valid_lines = [ln.strip() for ln in cleaned.splitlines() if LRC_LINE_RE.match(ln.strip())]
         if len(valid_lines) >= max(3, len(lrc_text.splitlines()) // 3):
             return "\n".join(valid_lines)
@@ -184,7 +184,7 @@ def search_lyrics_with_llm_searxng(
 
     for _ in range(max_steps):
         try:
-            reply = llm.chat_messages(messages, temperature=0.1, max_tokens=3000, timeout=120.0, retries=2)
+            reply = llm.chat_messages(messages, temperature=0.1, timeout=180.0, retries=2)
         except Exception:
             break
         if not reply:

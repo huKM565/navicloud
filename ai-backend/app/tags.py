@@ -177,9 +177,63 @@ TAG_SYSTEM_PROMPT = (
     "- album: реальное название альбома или сингла, если уверен (иначе пустая строка '')\n"
     "- year: 4-значный год выхода (напр. '2025'), если известен из текста или уверен (иначе '')\n"
     "- genre: один основной жанр на русском или английском (напр. 'Хип-хоп', 'Рок', 'Поп', 'Метал', 'Электроника', 'Альтернатива', 'Инди')\n"
-    "Не выдумывай несуществующие альбомы или годы. Отвечай ТОЛЬКО валидным JSON массивом объектов с ключами: "
+    "Не выдумывай несуществующие альбомы или годы. Рассуждай минимально кратко и сразу отвечай ТОЛЬКО валидным JSON массивом объектов с ключами: "
     "idx, artist, title, album, year, genre."
 )
+
+
+def _fallback_parse_filename(track: dict) -> tuple[str, str]:
+    base = os.path.splitext(track["filename"])[0]
+    parts = re.split(r"\s+[-–—]\s+", base, maxsplit=1)
+    if len(parts) == 2:
+        raw_a, raw_t = parts[0].strip(), parts[1].strip()
+    else:
+        raw_a, raw_t = track["artist"], track["title"] or base
+    raw_t = JUNK_HINT_RE.sub("", raw_t)
+    raw_t = re.sub(r"[\(\[]\s*[\)\]]", "", raw_t)
+    raw_t = re.sub(r"\s+", " ", raw_t).strip(" -–—|_")
+    raw_a = re.sub(r"\s+", " ", raw_a).strip(" -–—|_")
+    return raw_a, raw_t
+
+
+def _ask_llm_tag_batch(batch: list[dict], llm: LlmClient) -> dict[int, dict]:
+    payload = [
+        {
+            "idx": idx,
+            "filename": t["filename"],
+            "title": t["title"],
+            "artist": t["artist"],
+            "album": t["album"],
+            "year": t["year"],
+            "genre": t["genre"],
+        }
+        for idx, t in enumerate(batch)
+    ]
+    try:
+        parsed = llm.chat_json(
+            TAG_SYSTEM_PROMPT,
+            json_dumps(payload),
+            temperature=0.15,
+        )
+        by_idx = {}
+        if isinstance(parsed, list):
+            for item in parsed:
+                if isinstance(item, dict) and "idx" in item:
+                    by_idx[int(item["idx"])] = item
+        if len(by_idx) >= max(1, (len(batch) + 1) // 2):
+            return by_idx
+    except Exception as exc:
+        print(f"[tags] batch size={len(batch)} failed: {exc}", flush=True)
+
+    if len(batch) > 1:
+        mid = len(batch) // 2
+        left = _ask_llm_tag_batch(batch[:mid], llm)
+        right = _ask_llm_tag_batch(batch[mid:], llm)
+        merged = dict(left)
+        for k, v in right.items():
+            merged[k + mid] = v
+        return merged
+    return {}
 
 
 def propose_tags_for_tracks(
@@ -194,46 +248,23 @@ def propose_tags_for_tracks(
         return []
 
     proposals = []
-    batch_size = 12
+    batch_size = 6
     done = 0
 
     for i in range(0, total, batch_size):
         batch = targets[i:i + batch_size]
-        payload = [
-            {
-                "idx": idx,
-                "filename": t["filename"],
-                "title": t["title"],
-                "artist": t["artist"],
-                "album": t["album"],
-                "year": t["year"],
-                "genre": t["genre"],
-            }
-            for idx, t in enumerate(batch)
-        ]
         if progress_cb:
             progress_cb(done, total, f"нейронка разбирает теги ({done}/{total})")
-        try:
-            parsed = llm.chat_json(
-                TAG_SYSTEM_PROMPT,
-                json_dumps(payload),
-                temperature=0.15,
-                max_tokens=3000,
-            )
-            by_idx = {}
-            if isinstance(parsed, list):
-                for item in parsed:
-                    if isinstance(item, dict) and "idx" in item:
-                        by_idx[int(item["idx"])] = item
-        except Exception:
-            by_idx = {}
+        by_idx = _ask_llm_tag_batch(batch, llm)
 
         def enrich(pair):
             idx, track = pair
             ai_row = by_idx.get(idx) or {}
-            new_artist = str(ai_row.get("artist") or track["artist"] or "").strip()
-            new_title = str(ai_row.get("title") or track["title"] or "").strip()
-            new_album = str(ai_row.get("album") or track["album"] or "").strip()
+            fb_artist, fb_title = _fallback_parse_filename(track) if not ai_row else ("", "")
+            new_artist = str(ai_row.get("artist") or track["artist"] or fb_artist or "").strip()
+            new_title = str(ai_row.get("title") or track["title"] or fb_title or "").strip()
+            clean_old_album = "" if JUNK_HINT_RE.search(track["album"] or "") else track["album"]
+            new_album = str(ai_row.get("album") or clean_old_album or "").strip()
             new_year = str(ai_row.get("year") or track["year"] or "").strip()[:4]
             if not new_year.isdigit():
                 new_year = track["year"]

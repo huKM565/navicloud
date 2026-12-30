@@ -207,15 +207,13 @@ class LlmClient:
         self,
         messages: list[dict],
         temperature: float = 0.25,
-        max_tokens: int = 3500,
-        timeout: float = 180.0,
+        timeout: float = 300.0,
         retries: int = 3,
     ) -> str:
         payload = {
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
         }
         headers = {}
         if self.api_key:
@@ -235,28 +233,27 @@ class LlmClient:
                 data = resp.json()
                 content = (data["choices"][0]["message"].get("content") or "").strip()
                 content = THINK_RE.sub("", content)
-                content = UNCLOSED_THINK_RE.sub("", content)
-                return content.strip()
+                content = UNCLOSED_THINK_RE.sub("", content).strip()
+                return content
             except Exception as exc:
                 last_exc = exc
                 if attempt + 1 < retries:
                     time.sleep(5 * (attempt + 1))
         raise last_exc if last_exc else RuntimeError("LLM не ответил")
 
-    def chat(self, system: str, user: str, temperature: float = 0.25, max_tokens: int = 3500) -> str:
+    def chat(self, system: str, user: str, temperature: float = 0.25) -> str:
         return self.chat_messages(
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
             temperature=temperature,
-            max_tokens=max_tokens,
             timeout=300.0,
             retries=4,
         )
 
-    def chat_json(self, system: str, user: str, temperature: float = 0.2, max_tokens: int = 4000):
-        text = self.chat(system, user, temperature=temperature, max_tokens=max_tokens)
+    def chat_json(self, system: str, user: str, temperature: float = 0.2):
+        text = self.chat(system, user, temperature=temperature)
         return extract_json(text)
 
 

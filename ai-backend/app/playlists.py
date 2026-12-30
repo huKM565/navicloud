@@ -49,7 +49,7 @@ def auto_build_playlists(nd: NavidromeClient, llm: LlmClient, max_playlists: int
         "Верни ТОЛЬКО JSON-объект вида: "
         '{"playlists": [{"name": "...", "description": "...", "song_ids": ["id1", "id2", ...]}]}'
     )
-    data = llm.chat_json(system, json.dumps(rows, ensure_ascii=False), temperature=0.35, max_tokens=7000)
+    data = llm.chat_json(system, json.dumps(rows, ensure_ascii=False), temperature=0.35)
     raw_lists = data.get("playlists") if isinstance(data, dict) else (data if isinstance(data, list) else [])
     if not raw_lists:
         raise RuntimeError("Нейронка не смогла собрать ни одного плейлиста")
@@ -119,7 +119,7 @@ def prompt_build_playlist(
         'Верни ТОЛЬКО JSON: {"name": "...", "description": "...", "song_ids": ["id1", "id2", ...]}'
     )
     user_msg = f"Запрос пользователя: {prompt.strip()}\n\nКаталог ({len(rows)} треков):\n{json.dumps(rows, ensure_ascii=False)}"
-    data = llm.chat_json(system, user_msg, temperature=0.3, max_tokens=3000)
+    data = llm.chat_json(system, user_msg, temperature=0.3)
 
     seen = set()
     valid_ids = []
@@ -181,7 +181,7 @@ def improve_playlist(
         f"Текущие треки ({len(current_rows)}):\n{json.dumps(current_rows, ensure_ascii=False)}\n\n"
         f"Остальная библиотека ({len(other_rows)}):\n{json.dumps(other_rows, ensure_ascii=False)}"
     )
-    data = llm.chat_json(system, user_msg, temperature=0.3, max_tokens=3000)
+    data = llm.chat_json(system, user_msg, temperature=0.3)
 
     seen = set()
     final_ids = []
@@ -221,7 +221,7 @@ def build_vibe_queue(nd: NavidromeClient, llm: LlmClient, prompt: str, count: in
         'Верни ТОЛЬКО JSON: {"title": "короткое название очереди", "song_ids": ["id1", ...]}'
     )
     user_msg = f"Вайб: {prompt.strip()}\n\nКаталог:\n{json.dumps(rows, ensure_ascii=False)}"
-    data = llm.chat_json(system, user_msg, temperature=0.35, max_tokens=2000)
+    data = llm.chat_json(system, user_msg, temperature=0.35)
 
     seen = set()
     valid_ids = []
