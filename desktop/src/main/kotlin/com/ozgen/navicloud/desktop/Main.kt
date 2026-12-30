@@ -120,7 +120,7 @@ private fun runApp() = application {
         val downloads = DesktopDownloads(servers, okHttp)
         val music = MusicRepository(servers, InMemoryApiCacheStore(), json, offline, okHttp, DesktopLyricsSettings())
         val aiRepository = com.ozgen.navicloud.data.ai.AiRepository(okHttp, json)
-        music.setAiApi(aiRepository.apiRef)
+        music.setAiApiProvider { aiRepository.apiRef }
         val queueCore = com.ozgen.navicloud.playback.QueueCore(
             music, downloads, offline, FileQueueStateStore(), json,
         )

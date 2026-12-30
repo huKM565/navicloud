@@ -608,16 +608,24 @@ class MusicRepository @Inject constructor(
         return server.username to server.password
     }
 
-    private var aiApi: com.ozgen.navicloud.data.ai.AiApi? = null
+    private var aiApiProvider: (() -> com.ozgen.navicloud.data.ai.AiApi)? = null
 
     fun setAiApi(api: com.ozgen.navicloud.data.ai.AiApi?) {
-        aiApi = api
+        aiApiProvider = api?.let { fixed -> { fixed } }
+    }
+
+    fun setAiApiProvider(provider: (() -> com.ozgen.navicloud.data.ai.AiApi)?) {
+        aiApiProvider = provider
     }
 
     private suspend fun aiLyrics(artist: String, title: String, user: String, pass: String): Lyrics? {
-        val api = aiApi ?: return null
+        val api = aiApiProvider?.invoke() ?: return null
         val dto = api.lyricsOne(artist, title, user, pass)
         if (dto.lyrics.isBlank()) return null
+        if (dto.synced) {
+            val parsed = com.ozgen.navicloud.core.network.LrcLibClient.parseLrc(dto.lyrics)
+            if (parsed.isNotEmpty()) return Lyrics(synced = true, lines = parsed)
+        }
         return Lyrics(
             synced = false,
             lines = dto.lyrics.lines().filter { it.isNotBlank() }.map { LyricsLine(null, it.trim()) },

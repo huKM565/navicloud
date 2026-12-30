@@ -29,3 +29,6 @@ dist/
 # yerel geliştirme aracı ayar klasörü (sürüm kontrolü dışı)
 .claude/
 .codex/
+ai-backend/.env
+ai-backend/data/
+**/__pycache__/

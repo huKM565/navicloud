@@ -1,0 +1,24 @@
+services:
+  navicloud-ai:
+    build: .
+    container_name: navicloud_ai
+    ports:
+      - "4534:4534"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - LLM_URL=${LLM_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - LLM_API_KEY=${LLM_API_KEY}
+      - WHISPER_URL=${WHISPER_URL}
+      - NAVIDROME_URL=${NAVIDROME_URL}
+      - SEARXNG_URL=${SEARXNG_URL}
+      - PROXY_URL=${PROXY_URL}
+      - MUSIC_DIR=/music
+      - MUSIC_TRASH_DIR=/music_trash
+      - DATA_DIR=/data
+    volumes:
+      - /home/music:/music
+      - /home/music_trash:/music_trash
+      - ./data:/data
+    restart: unless-stopped

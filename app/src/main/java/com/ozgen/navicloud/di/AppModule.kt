@@ -102,7 +102,7 @@ object AppModule {
         serverSource: com.ozgen.navicloud.data.ServerSource,
     ): com.ozgen.navicloud.data.ai.AiRepository {
         val ai = com.ozgen.navicloud.data.ai.AiRepository(okHttp, json)
-        musicRepository.setAiApi(ai.apiRef)
+        musicRepository.setAiApiProvider { ai.apiRef }
         return ai
     }
 
