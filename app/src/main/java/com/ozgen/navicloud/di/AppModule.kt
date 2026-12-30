@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import com.ozgen.navicloud.data.MusicRepository
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -91,6 +92,18 @@ object AppModule {
     @Provides
     @Singleton
     fun provideLyricsSettings(impl: com.ozgen.navicloud.data.SettingsRepository): com.ozgen.navicloud.data.LyricsSettings = impl
+
+    @Provides
+    @Singleton
+    fun provideAiRepository(
+        okHttp: OkHttpClient,
+        json: Json,
+        musicRepository: MusicRepository,
+    ): com.ozgen.navicloud.data.ai.AiRepository {
+        val ai = com.ozgen.navicloud.data.ai.AiRepository(okHttp, json)
+        musicRepository.setAiLyricsFallback { artist, title -> ai.lyrics(artist, title) }
+        return ai
+    }
 
     @Provides
     @Singleton

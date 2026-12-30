@@ -118,6 +118,8 @@ private fun runApp() = application {
         val offline = DesktopOfflineSource()
         val downloads = DesktopDownloads(servers, okHttp)
         val music = MusicRepository(servers, InMemoryApiCacheStore(), json, offline, okHttp, DesktopLyricsSettings())
+        val aiRepository = com.ozgen.navicloud.data.ai.AiRepository(okHttp, json)
+        music.setAiLyricsFallback { artist, title -> aiRepository.lyrics(artist, title) }
         val queueCore = com.ozgen.navicloud.playback.QueueCore(
             music, downloads, offline, FileQueueStateStore(), json,
         )
@@ -225,6 +227,7 @@ private fun runApp() = application {
                 language = DesktopPrefs.languageFlow,
                 // Ses/EQ efektleri: mpv af zinciri (lokal motora uygulanır)
                 audioEffects = DesktopAudioEffects(engine, json),
+                ai = aiRepository,
             ),
             // Ses slider'ı: hedef Remote iken UZAK cihazın sesini sürer (VOLUME cmd), değilse lokal mpv (RC-3)
             volume = object : com.ozgen.navicloud.ui.VolumeController {

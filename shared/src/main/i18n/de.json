@@ -326,5 +326,17 @@
   "collectionRemoveDownloadsConfirm": "Entfernen",
   "durationHm": "{h} Std. {m} Min.",
   "durationH": "{h} Std.",
-  "durationM": "{m} Min."
+  "durationM": "{m} Min.",
+  "aiTitle": "KI-Musik",
+  "aiSubtitle": "Neuronales Netzwerk analysiert Titel und erstellt Stimmung-Playlists: Texte über Suche, Titel per lokalem LLM.",
+  "aiConnecting": "Verbinde mit dem neuronalen Netzwerk...",
+  "aiIdle": "Bereit zur Analyse der Bibliothek",
+  "aiRunning": "Analyse läuft",
+  "aiRunningButton": "Läuft...",
+  "aiFailed": "Analyse fehlgeschlagen",
+  "aiDone": "Playlists erstellt",
+  "aiNoPlaylists": "Diesmal wurden keine Playlists erstellt",
+  "aiRunPlaylists": "🎵 KI-Playlists erstellen",
+  "aiCreatedPlaylists": "Erstellte Playlists",
+  "aiSongCount": "{count} Titel"
 }

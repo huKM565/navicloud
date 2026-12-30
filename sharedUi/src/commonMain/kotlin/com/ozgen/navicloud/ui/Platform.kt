@@ -32,6 +32,8 @@ class AppContainer(
     val queueSync: QueueSyncManager? = null,
     /** Uzaktan kumanda (cihaz seçici). null = özellik gizli. [player] bu durumda ActivePlayerController olmalı. */
     val remoteControl: com.ozgen.navicloud.remote.RemoteControlManager? = null,
+    /** AI servisi (.122): mood-плейlistler + lyrics fallback. null = özellik gizli. */
+    val ai: com.ozgen.navicloud.data.ai.AiRepository? = null,
     /** Seçili uygulama dili (SYSTEM/TR/EN). Kök bunu LocalStrings'e çevirir. */
     val language: kotlinx.coroutines.flow.Flow<com.ozgen.navicloud.i18n.AppLanguage> =
         kotlinx.coroutines.flow.flowOf(com.ozgen.navicloud.i18n.AppLanguage.SYSTEM),

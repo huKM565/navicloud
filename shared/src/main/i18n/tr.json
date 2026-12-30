@@ -326,5 +326,17 @@
   "collectionRemoveDownloadsConfirm": "Kaldır",
   "durationHm": "{h} sa {m} dk",
   "durationH": "{h} sa",
-  "durationM": "{m} dk"
+  "durationM": "{m} dk",
+  "aiTitle": "Yapay Zeka Müzik",
+  "aiSubtitle": "Sinir ağı parçaları analiz edip ruh hali çalma listeleri kurar: sözler ve incelemeler aramayla, başlıklar yerel LLM ile.",
+  "aiConnecting": "Sinir ağına bağlanıyor...",
+  "aiIdle": "Kütüphaneyi analiz etmeye hazır",
+  "aiRunning": "Analiz sürüyor",
+  "aiRunningButton": "Çalışıyor...",
+  "aiFailed": "Analiz başarısız",
+  "aiDone": "Çalma listeleri oluşturuldu",
+  "aiNoPlaylists": "Bu sefer çalma listesi oluşmadı",
+  "aiRunPlaylists": "🎵 AI çalma listeleri kur",
+  "aiCreatedPlaylists": "Oluşturulan listeler",
+  "aiSongCount": "{count} parça"
 }

@@ -326,5 +326,17 @@
   "collectionRemoveDownloadsConfirm": "Remove",
   "durationHm": "{h} hr {m} min",
   "durationH": "{h} hr",
-  "durationM": "{m} min"
+  "durationM": "{m} min",
+  "aiTitle": "AI Music",
+  "aiSubtitle": "Neural network analyzes tracks and builds mood playlists: texts and reviews via search, titles by local LLM.",
+  "aiConnecting": "Connecting to the neural network...",
+  "aiIdle": "Ready to analyze the library",
+  "aiRunning": "Analysis in progress",
+  "aiRunningButton": "Running...",
+  "aiFailed": "Analysis failed",
+  "aiDone": "Playlists created",
+  "aiNoPlaylists": "No playlists were created this time",
+  "aiRunPlaylists": "🎵 Build AI playlists",
+  "aiCreatedPlaylists": "Created playlists",
+  "aiSongCount": "{count} tracks"
 }

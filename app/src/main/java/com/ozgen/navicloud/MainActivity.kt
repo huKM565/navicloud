@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var audioEffects: com.ozgen.navicloud.audio.AudioEffectsController
     @Inject lateinit var queueSync: QueueSyncManager
     @Inject lateinit var remoteControl: com.ozgen.navicloud.remote.RemoteControlManager
+    @Inject lateinit var aiRepository: com.ozgen.navicloud.data.ai.AiRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
                     queueSync = queueSync,
                     remoteControl = remoteControl,
                     language = settingsRepository.language,
+                    ai = aiRepository,
                 )
             }
             CompositionLocalProvider(

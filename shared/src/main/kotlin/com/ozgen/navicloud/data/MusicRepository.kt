@@ -603,6 +603,12 @@ class MusicRepository @Inject constructor(
      * fallback (LRCLIB, ayar açıksa + online + sanatçı/başlık varsa). Yalnız POZİTİF sonuç
      * cache'lenir → ayar sonradan açılınca yeniden denenir. Sessiz fail (hata → null).
      */
+    private var aiFallback: (suspend (artist: String, title: String) -> Lyrics?)? = null
+
+    fun setAiLyricsFallback(provider: (suspend (artist: String, title: String) -> Lyrics?)?) {
+        aiFallback = provider
+    }
+
     suspend fun lyrics(
         songId: String,
         artist: String? = null,
@@ -632,6 +638,11 @@ class MusicRepository @Inject constructor(
             !artist.isNullOrBlank() && !title.isNullOrBlank()
         ) {
             result = runCatching { lrcLib.fetch(artist, title, album, durationSec) }.getOrNull()
+            if (result == null && !artist.isNullOrBlank() && !title.isNullOrBlank()) {
+                result = aiFallback?.let { provider ->
+                    runCatching { provider(artist!!, title!!) }.getOrNull()
+                }
+            }
         }
         if (result != null) {
             runCatching {
