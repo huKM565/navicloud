@@ -6,6 +6,7 @@ import com.ozgen.navicloud.core.model.Lyrics
 import com.ozgen.navicloud.core.model.Song
 import com.ozgen.navicloud.data.MusicRepository
 import com.ozgen.navicloud.playback.PlayerController
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -25,11 +26,14 @@ class NowPlayingViewModel(
     val state: StateFlow<NowPlayingUiState> = _state
 
     private var lyricsForSongId: String? = null
+    private var lyricsJob: Job? = null
 
     fun onSongChanged(mediaId: String?, starredExtra: Boolean) {
         _state.value = _state.value.copy(starred = starredExtra)
         if (mediaId != lyricsForSongId) {
-            _state.value = _state.value.copy(lyrics = null)
+            lyricsJob?.cancel()
+            lyricsJob = null
+            _state.value = _state.value.copy(lyrics = null, lyricsLoading = false)
             lyricsForSongId = null
         }
     }
@@ -43,15 +47,18 @@ class NowPlayingViewModel(
         }
     }
 
-    fun loadLyrics(song: Song) {
-        if (lyricsForSongId == song.id) return
+    fun loadLyrics(song: Song, force: Boolean = false) {
+        if (!force && lyricsForSongId == song.id && (_state.value.lyrics != null || _state.value.lyricsLoading)) return
+        lyricsJob?.cancel()
         lyricsForSongId = song.id
-        viewModelScope.launch {
+        lyricsJob = viewModelScope.launch {
             _state.value = _state.value.copy(lyricsLoading = true)
             val lyrics = runCatching {
                 repo.lyrics(song.id, song.artist, song.title, song.album, song.duration)
             }.getOrNull()
-            _state.value = _state.value.copy(lyrics = lyrics, lyricsLoading = false)
+            if (lyricsForSongId == song.id) {
+                _state.value = _state.value.copy(lyrics = lyrics, lyricsLoading = false)
+            }
         }
     }
 }

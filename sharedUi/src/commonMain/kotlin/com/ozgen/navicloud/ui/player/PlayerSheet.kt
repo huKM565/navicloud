@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -88,6 +89,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
@@ -496,6 +498,7 @@ fun PlayerSheet(
                 loading = uiState.lyricsLoading,
                 positionMsProvider = { vm.player.positionMs },
                 onSeekLine = { ms -> vm.player.seekTo(ms) },
+                onRetry = { vm.loadLyrics(item.song, force = true) },
             )
         }
     }
@@ -1560,6 +1563,7 @@ private fun LyricsSheet(
     loading: Boolean,
     positionMsProvider: () -> Long,
     onSeekLine: (Long) -> Unit,
+    onRetry: () -> Unit,
 ) {
     val strings = LocalStrings.current
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -1574,11 +1578,27 @@ private fun LyricsSheet(
         loading -> Box(
             Modifier.fillMaxWidth().height(220.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(strings.playerLyricsLoading) }
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                Text(strings.playerLyricsLoading, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         lyrics == null || lyrics.lines.isEmpty() -> Box(
             Modifier.fillMaxWidth().height(220.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(strings.playerLyricsEmpty, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(strings.playerLyricsEmpty, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onRetry) { Text(strings.commonRetry) }
+            }
+        }
         else -> {
             val synced = lyrics.synced
             val activeIndex = if (synced) {

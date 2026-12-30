@@ -426,8 +426,16 @@ class AiHomeViewModel(
         if (ai == null) return
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
+            var failures = 0
             while (true) {
-                val st = runCatching { ai.status() }.getOrNull() ?: break
+                val st = runCatching { ai.status() }.getOrNull()
+                if (st == null) {
+                    failures++
+                    if (failures >= 5) break
+                    delay(2500)
+                    continue
+                }
+                failures = 0
                 _state.update { applyStatus(it, st) }
                 if (st.status != "running") {
                     if (st.status == "done") {
