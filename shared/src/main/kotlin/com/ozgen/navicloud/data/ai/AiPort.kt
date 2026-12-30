@@ -79,7 +79,18 @@ data class AiAuthReq(
 data class AiAutoPlaylistReq(
     val u: String,
     val p: String,
-    val max_playlists: Int = 6,
+    val max_playlists: Int = 12,
+)
+
+@Serializable
+data class AiFixAllReq(
+    val u: String,
+    val p: String,
+    val fix_tags: Boolean = true,
+    val fix_lyrics: Boolean = true,
+    val only_needed: Boolean = true,
+    val use_whisper: Boolean = true,
+    val lyrics_limit: Int = 0,
 )
 
 @Serializable
@@ -258,6 +269,9 @@ interface AiApi {
     @POST("api/queue/vibe")
     suspend fun vibeQueue(@Body body: AiVibeQueueReq): AiVibeQueueDto
 
+    @POST("api/library/fix_all")
+    suspend fun fixAllLibrary(@Body body: AiFixAllReq): AiRunAck
+
     @POST("api/tags/scan")
     suspend fun scanTags(@Body body: AiTagScanReq): AiRunAck
 
@@ -374,8 +388,18 @@ class AiRepository(
     suspend fun listPlaylists(user: String, pass: String): List<AiPlaylistDto> =
         api.listPlaylists(AiAuthReq(user, pass)).playlists
 
-    suspend fun autoPlaylists(user: String, pass: String, maxPlaylists: Int = 6): AiRunAck =
+    suspend fun autoPlaylists(user: String, pass: String, maxPlaylists: Int = 12): AiRunAck =
         api.autoPlaylists(AiAutoPlaylistReq(user, pass, maxPlaylists))
+
+    suspend fun fixAllLibrary(
+        user: String,
+        pass: String,
+        fixTags: Boolean,
+        fixLyrics: Boolean,
+        onlyNeeded: Boolean,
+        useWhisper: Boolean,
+        lyricsLimit: Int,
+    ): AiRunAck = api.fixAllLibrary(AiFixAllReq(user, pass, fixTags, fixLyrics, onlyNeeded, useWhisper, lyricsLimit))
 
     suspend fun promptPlaylist(user: String, pass: String, prompt: String, name: String = ""): AiRunAck =
         api.promptPlaylist(AiPromptPlaylistReq(user, pass, prompt, name))

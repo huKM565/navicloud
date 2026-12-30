@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
@@ -99,11 +99,10 @@ private fun greeting(s: Strings): String = when (Calendar.getInstance().get(Cale
 
 enum class HomeModal {
     NONE,
-    PLAYLISTS,
+    PLAYLISTS_CUSTOM,
     VIBE_QUEUE,
-    TAGS,
+    FIX_LIBRARY,
     TAGS_PREVIEW,
-    LYRICS,
     DOWNLOAD,
     DUPLICATES_PREVIEW,
     AI_URL,
@@ -203,7 +202,7 @@ class AiHomeViewModel(
 
     fun openModal(modal: HomeModal) {
         _state.update { it.copy(modal = modal, error = "") }
-        if (modal == HomeModal.PLAYLISTS) loadNavidromePlaylists()
+        if (modal == HomeModal.PLAYLISTS_CUSTOM) loadNavidromePlaylists()
     }
 
     fun closeModal() {
@@ -255,8 +254,18 @@ class AiHomeViewModel(
         }
     }
 
-    fun runAutoPlaylists(maxPlaylists: Int = 6) = launchJob { u, p ->
+    fun runAutoPlaylists(maxPlaylists: Int = 12) = launchJob { u, p ->
         ai!!.autoPlaylists(u, p, maxPlaylists)
+    }
+
+    fun runFixAllLibrary(
+        fixTags: Boolean,
+        fixLyrics: Boolean,
+        onlyNeeded: Boolean,
+        useWhisper: Boolean,
+        lyricsLimit: Int,
+    ) = launchJob { u, p ->
+        ai!!.fixAllLibrary(u, p, fixTags, fixLyrics, onlyNeeded, useWhisper, lyricsLimit)
     }
 
     fun runPromptPlaylist(prompt: String, customName: String = "") = launchJob { u, p ->
@@ -465,10 +474,16 @@ fun HomeScreen(
 
     val tiles = listOf(
         ActionTileSpec(
-            title = "Плейлисты",
-            subtitle = "Собрать по запросу, авто-разбор или улучшить",
+            title = "Собрать плейлисты",
+            subtitle = "Сама разберёт библиотеку на все возможные плейлисты",
             icon = Icons.Rounded.QueueMusic,
-            onClick = { vm.openModal(HomeModal.PLAYLISTS) },
+            onClick = { vm.runAutoPlaylists(12) },
+        ),
+        ActionTileSpec(
+            title = "Свой / улучшить",
+            subtitle = "Плейлист по запросу или докрутка существующего",
+            icon = Icons.Rounded.EditNote,
+            onClick = { vm.openModal(HomeModal.PLAYLISTS_CUSTOM) },
         ),
         ActionTileSpec(
             title = "AI-очередь",
@@ -477,20 +492,14 @@ fun HomeScreen(
             onClick = { vm.openModal(HomeModal.VIBE_QUEUE) },
         ),
         ActionTileSpec(
-            title = "Теги и обложки",
-            subtitle = "Названия, артисты, альбом, год, жанр, обложка",
+            title = "Теги, обложки и тексты",
+            subtitle = "Названия, артисты, альбом, год, жанр, обложка и .lrc",
             icon = Icons.Rounded.AutoFixHigh,
-            onClick = { vm.openModal(HomeModal.TAGS) },
-        ),
-        ActionTileSpec(
-            title = "Тексты песен",
-            subtitle = "Поиск .lrc + генерация через Whisper и LLM",
-            icon = Icons.Rounded.Lyrics,
-            onClick = { vm.openModal(HomeModal.LYRICS) },
+            onClick = { vm.openModal(HomeModal.FIX_LIBRARY) },
         ),
         ActionTileSpec(
             title = "Скачать трек",
-            subtitle = "Поиск или ссылка YouTube сразу в библиотеку",
+            subtitle = "Поиск или ссылка YouTube сразу с тегами и обложкой",
             icon = Icons.Rounded.CloudDownload,
             onClick = { vm.openModal(HomeModal.DOWNLOAD) },
         ),
@@ -695,11 +704,10 @@ fun HomeScreen(
 
     when (state.modal) {
         HomeModal.NONE -> {}
-        HomeModal.PLAYLISTS -> PlaylistsDialog(state, vm)
+        HomeModal.PLAYLISTS_CUSTOM -> PlaylistsCustomDialog(state, vm)
         HomeModal.VIBE_QUEUE -> VibeQueueDialog(state, vm)
-        HomeModal.TAGS -> TagsStartDialog(vm)
+        HomeModal.FIX_LIBRARY -> FixLibraryDialog(vm)
         HomeModal.TAGS_PREVIEW -> TagsPreviewDialog(state, vm)
-        HomeModal.LYRICS -> LyricsDialog(vm)
         HomeModal.DOWNLOAD -> DownloadDialog(state, vm)
         HomeModal.DUPLICATES_PREVIEW -> DuplicatesPreviewDialog(state, vm)
         HomeModal.AI_URL -> AiUrlDialog(state.aiBaseUrl, vm)
@@ -753,7 +761,7 @@ private fun ActionTileCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlaylistsDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
+private fun PlaylistsCustomDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
     var mode by remember { mutableIntStateOf(0) }
     var prompt by remember { mutableStateOf("") }
     var customName by remember { mutableStateOf("") }
@@ -762,7 +770,7 @@ private fun PlaylistsDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
 
     AlertDialog(
         onDismissRequest = { vm.closeModal() },
-        title = { Text("Плейлисты (AI)") },
+        title = { Text("Свой / улучшить плейлист") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -770,8 +778,7 @@ private fun PlaylistsDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = mode == 0, onClick = { mode = 0 }, label = { Text("По запросу") })
-                    FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Авто-разбор") })
-                    FilterChip(selected = mode == 2, onClick = { mode = 2 }, label = { Text("Улучшить") })
+                    FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Улучшить") })
                 }
 
                 when (mode) {
@@ -796,13 +803,7 @@ private fun PlaylistsDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    1 -> {
-                        Text(
-                            "Нейронка посмотрит всю твою библиотеку и соберёт 4–6 цельных плейлистов по настроению и жанру, заменив старые «AI · ...».",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    2 -> {
+                    else -> {
                         if (state.navidromePlaylists.isEmpty()) {
                             Text("Загружаю список плейлистов...", style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -832,25 +833,12 @@ private fun PlaylistsDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
         confirmButton = {
             Button(
                 onClick = {
-                    when (mode) {
-                        0 -> vm.runPromptPlaylist(prompt, customName)
-                        1 -> vm.runAutoPlaylists(6)
-                        2 -> vm.runImprovePlaylist(selectedPlId, improveInstr)
-                    }
+                    if (mode == 0) vm.runPromptPlaylist(prompt, customName)
+                    else vm.runImprovePlaylist(selectedPlId, improveInstr)
                 },
-                enabled = when (mode) {
-                    0 -> prompt.isNotBlank()
-                    1 -> true
-                    else -> selectedPlId.isNotBlank()
-                },
+                enabled = if (mode == 0) prompt.isNotBlank() else selectedPlId.isNotBlank(),
             ) {
-                Text(
-                    when (mode) {
-                        0 -> "Собрать"
-                        1 -> "Разобрать библиотеку"
-                        else -> "Улучшить"
-                    },
-                )
+                Text(if (mode == 0) "Собрать" else "Улучшить")
             }
         },
         dismissButton = { TextButton(onClick = { vm.closeModal() }) { Text("Отмена") } },
@@ -902,28 +890,66 @@ private fun VibeQueueDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsStartDialog(vm: AiHomeViewModel) {
+private fun FixLibraryDialog(vm: AiHomeViewModel) {
+    var fixTags by remember { mutableStateOf(true) }
+    var fixLyrics by remember { mutableStateOf(true) }
     var onlyNeeded by remember { mutableStateOf(true) }
+    var useWhisper by remember { mutableStateOf(true) }
+    var lyricsLimit by remember { mutableIntStateOf(0) }
+
     AlertDialog(
         onDismissRequest = { vm.closeModal() },
-        title = { Text("Привести теги и обложки в порядок") },
+        title = { Text("Теги, обложки и тексты") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
-                    "Нейронка очистит названия и артистов от мусора (сайты, «Премьера клипа», «КЛИП»), заполнит альбом, год, жанр и подберёт обложки через Deezer/iTunes. Сначала покажем превью «было → стало», ничего не перезапишем без твоего подтверждения.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Очищает названия и артистов от мусора, подтягивает альбом, год, жанр и обложки (Deezer/iTunes), затем добирает тексты .lrc (LRCLIB + Whisper на .122) и запускает рескан Navidrome.",
+                    style = MaterialTheme.typography.bodySmall,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Только проблемные / неполные", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text("Теги и обложки", Modifier.weight(1f))
+                    Switch(checked = fixTags, onCheckedChange = { fixTags = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Тексты песен (.lrc)", Modifier.weight(1f))
+                    Switch(checked = fixLyrics, onCheckedChange = { fixLyrics = it })
+                }
+                if (fixLyrics) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Whisper + LLM если нет в LRCLIB", Modifier.weight(1f))
+                        Switch(checked = useWhisper, onCheckedChange = { useWhisper = it })
+                    }
+                    Text("Лимит треков для текстов:", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "Все", 20 to "20", 50 to "50").forEach { (n, label) ->
+                            FilterChip(selected = lyricsLimit == n, onClick = { lyricsLimit = n }, label = { Text(label) })
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Только проблемные / пустые", Modifier.weight(1f))
                     Switch(checked = onlyNeeded, onCheckedChange = { onlyNeeded = it })
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { vm.runTagScan(onlyNeeded) }) { Text("Сканировать") }
+            Button(
+                onClick = { vm.runFixAllLibrary(fixTags, fixLyrics, onlyNeeded, useWhisper, lyricsLimit) },
+                enabled = fixTags || fixLyrics,
+            ) { Text("Запустить") }
         },
-        dismissButton = { TextButton(onClick = { vm.closeModal() }) { Text("Отмена") } },
+        dismissButton = {
+            Row {
+                OutlinedButton(onClick = { vm.runTagScan(onlyNeeded) }) { Text("Превью тегов") }
+                Spacer(Modifier.width(6.dp))
+                TextButton(onClick = { vm.closeModal() }) { Text("Отмена") }
+            }
+        },
     )
 }
 
@@ -998,45 +1024,6 @@ private fun TagsPreviewDialog(state: AiHomeUiState, vm: AiHomeViewModel) {
             }
         },
         dismissButton = { TextButton(onClick = { vm.closeModal() }) { Text("Закрыть") } },
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LyricsDialog(vm: AiHomeViewModel) {
-    var onlyMissing by remember { mutableStateOf(true) }
-    var useWhisper by remember { mutableStateOf(true) }
-    var limit by remember { mutableIntStateOf(20) }
-
-    AlertDialog(
-        onDismissRequest = { vm.closeModal() },
-        title = { Text("Тексты песен (Lyrics)") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Сначала ищет синхронный .lrc в LRCLIB и сети. Если трека нет — прогоняет через Whisper на .122 и чистит нейронкой, сохраняя .lrc рядом с файлом и в теги.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Только без текста", Modifier.weight(1f))
-                    Switch(checked = onlyMissing, onCheckedChange = { onlyMissing = it })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Whisper + LLM если нет в базе", Modifier.weight(1f))
-                    Switch(checked = useWhisper, onCheckedChange = { useWhisper = it })
-                }
-                Text("Сколько треков за проход:", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(10 to "10", 20 to "20", 50 to "50", 0 to "Все").forEach { (n, label) ->
-                        FilterChip(selected = limit == n, onClick = { limit = n }, label = { Text(label) })
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { vm.runLyricsBatch(onlyMissing, useWhisper, limit) }) { Text("Запустить") }
-        },
-        dismissButton = { TextButton(onClick = { vm.closeModal() }) { Text("Отмена") } },
     )
 }
 

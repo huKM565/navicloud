@@ -26,30 +26,30 @@ def _compact_catalog(songs: list[dict]) -> tuple[list[dict], dict[str, dict]]:
     return rows, by_id
 
 
-def auto_build_playlists(nd: NavidromeClient, llm: LlmClient, max_playlists: int = 6, progress_cb=None) -> list[dict]:
+def auto_build_playlists(nd: NavidromeClient, llm: LlmClient, max_playlists: int = 12, progress_cb=None) -> list[dict]:
     if progress_cb:
         progress_cb(5, 0, 0, "загружаю библиотеку из Navidrome")
     songs = nd.all_songs()
     rows, by_id = _compact_catalog(songs)
-    if len(rows) < 5:
+    if len(rows) < 4:
         raise RuntimeError(f"В библиотеке слишком мало треков ({len(rows)})")
 
     if progress_cb:
-        progress_cb(25, 0, len(rows), f"нейронка собирает плейлисты из {len(rows)} треков")
+        progress_cb(25, 0, len(rows), f"нейронка собирает все плейлисты из {len(rows)} треков")
 
     system = (
         "Ты музыкальный куратор с отличным вкусом. Тебе дан полный каталог треков пользователя "
         "(id, a=артист, t=название, g=жанр, y=год). "
-        f"Разбей библиотеку на от 3 до {max_playlists} по-настоящему осмысленных, цельных плейлистов по вайбу/настроению/жанру "
-        "(например: меланхолия и ночь, жёсткий русский рэп и кач, рок и гитары, поп и ностальгия, мемный/весёлый вайб и т.д. — "
-        "подбирай реальные темы исходя из ТОГО, ЧТО ЕСТЬ В КАТАЛОГЕ). "
+        f"Собери ВСЕ возможные осмысленные и цельные плейлисты, которые реально складываются из этой библиотеки (до {max_playlists} штук): "
+        "по настроениям (меланхолия, вечер/ночь, агрессивный кач, весёлое/мемное, ностальгия), по жанрам (русский рэп, андеграунд, рок/метал, поп, электроника/ремиксы), по вайбу и эпохам. "
+        "Один трек может входить в 1–2 подходящих плейлиста, если он реально туда ложится. "
         "КРИТИЧНО: не мешай несовместимые настроения в один плейлист, используй ТОЛЬКО реальные id из каталога, "
-        "в каждом плейлисте минимум 5 треков, порядок треков выстрой плавно. "
+        "в каждом плейлисте минимум 4 трека, порядок треков выстрой плавно. "
         "Названия плейлистов короткие и живые, на русском, без префикса 'AI'. "
         "Верни ТОЛЬКО JSON-объект вида: "
         '{"playlists": [{"name": "...", "description": "...", "song_ids": ["id1", "id2", ...]}]}'
     )
-    data = llm.chat_json(system, json.dumps(rows, ensure_ascii=False), temperature=0.35, max_tokens=5000)
+    data = llm.chat_json(system, json.dumps(rows, ensure_ascii=False), temperature=0.35, max_tokens=7000)
     raw_lists = data.get("playlists") if isinstance(data, dict) else (data if isinstance(data, list) else [])
     if not raw_lists:
         raise RuntimeError("Нейронка не смогла собрать ни одного плейлиста")

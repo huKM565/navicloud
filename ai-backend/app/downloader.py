@@ -8,8 +8,8 @@ from uuid import uuid4
 
 from yt_dlp import YoutubeDL
 
-from app.clients import LlmClient, MUSIC_DIR, NavidromeClient, PROXY_URL
-from app.tags import propose_tags_for_tracks, read_track_info, write_track_tags
+from app.clients import LlmClient, MUSIC_DIR, NavidromeClient, PROXY_URL, fetch_lrclib
+from app.tags import propose_tags_for_tracks, read_track_info, write_track_lyrics, write_track_tags
 
 YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 SAFE_FILENAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
@@ -161,6 +161,14 @@ def download_and_tag(url: str, llm: LlmClient, nd: NavidromeClient, progress_cb=
         part_path = os.path.join(MUSIC_DIR, f".{uuid4().hex}.part")
         shutil.copy2(audio_file, part_path)
         os.replace(part_path, dest_path)
+
+        if final_artist and final_title:
+            try:
+                lrc = fetch_lrclib(final_artist, final_title, final_album or None, track_info.get("duration") or None)
+                if lrc and lrc.get("lyrics"):
+                    write_track_lyrics(dest_path, lrc["lyrics"], bool(lrc.get("synced")))
+            except Exception:
+                pass
 
         if progress_cb:
             progress_cb(95, 0, 0, "запускаю скан Navidrome")

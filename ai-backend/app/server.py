@@ -123,7 +123,15 @@ class AuthBody(BaseModel):
 
 
 class AutoPlaylistBody(AuthBody):
-    max_playlists: int = 6
+    max_playlists: int = 12
+
+
+class FixAllLibraryBody(AuthBody):
+    fix_tags: bool = True
+    fix_lyrics: bool = True
+    only_needed: bool = True
+    use_whisper: bool = True
+    lyrics_limit: int = 0
 
 
 class PromptPlaylistBody(AuthBody):
@@ -210,7 +218,7 @@ def legacy_run(u: str = Query(""), p: str = Query("")):
     def task(_jid):
         def cb(pct, done, total, stage):
             set_job(progress=pct, done=done, total=total, stage=stage)
-        created = auto_build_playlists(nd, llm_client, max_playlists=6, progress_cb=cb)
+        created = auto_build_playlists(nd, llm_client, max_playlists=12, progress_cb=cb)
         set_job(
             status="done",
             stage="",
@@ -230,8 +238,7 @@ def lyrics_one(
     p: str = Query(""),
     whisper: bool = Query(False),
 ):
-    if u and p:
-        verify_navidrome(u, p)
+    verify_navidrome(u, p)
     res = resolve_single_lyrics(
         artist=artist,
         title=title,
@@ -266,7 +273,7 @@ def api_playlists_auto(body: AutoPlaylistBody):
     def task(_jid):
         def cb(pct, done, total, stage):
             set_job(progress=pct, done=done, total=total, stage=stage)
-        created = auto_build_playlists(nd, llm_client, max_playlists=max(2, min(10, body.max_playlists)), progress_cb=cb)
+        created = auto_build_playlists(nd, llm_client, max_playlists=max(3, min(15, body.max_playlists)), progress_cb=cb)
         set_job(
             status="done",
             stage="",
@@ -276,6 +283,81 @@ def api_playlists_auto(body: AutoPlaylistBody):
         )
 
     return start_background_job("playlists_auto", "авто-разбор библиотеки на плейлисты", task)
+
+
+@app.post("/api/library/fix_all")
+def api_library_fix_all(body: FixAllLibraryBody):
+    nd = verify_navidrome(body.u, body.p)
+    if not body.fix_tags and not body.fix_lyrics:
+        raise HTTPException(400, "Выбери хотя бы теги или тексты")
+
+    def task(_jid):
+        tags_ok = 0
+        tags_total = 0
+        lyrics_written = 0
+        lyrics_total = 0
+
+        if body.fix_tags:
+            files = list_audio_files(MUSIC_DIR)
+            tracks = [read_track_info(p, MUSIC_DIR) for p in files]
+
+            def tag_cb(done, total, stage):
+                base = 45 if body.fix_lyrics else 80
+                pct = max(3, int(done * base / max(1, total)))
+                set_job(progress=pct, done=done, total=total, stage=stage)
+
+            proposals = propose_tags_for_tracks(tracks, llm_client, progress_cb=tag_cb, only_needed=body.only_needed)
+            tags_total = len(proposals)
+            for idx, item in enumerate(proposals):
+                base_start = 45 if body.fix_lyrics else 80
+                base_span = 15 if body.fix_lyrics else 15
+                pct = base_start + int((idx + 1) * base_span / max(1, tags_total))
+                set_job(
+                    progress=pct,
+                    done=idx + 1,
+                    total=tags_total,
+                    stage=f"пишу теги и обложку: {item['new_artist']} — {item['new_title']}"[:80],
+                )
+                try:
+                    if write_track_tags(item):
+                        tags_ok += 1
+                except Exception:
+                    pass
+
+        if body.fix_lyrics:
+            start_pct = 60 if body.fix_tags else 5
+            span_pct = 35 if body.fix_tags else 90
+
+            def lyr_cb(done, total, stage):
+                pct = start_pct + int(done * span_pct / max(1, total))
+                set_job(progress=min(96, pct), done=done, total=total, stage=stage)
+
+            lres = batch_generate_lyrics(
+                llm=llm_client,
+                whisper=whisper_client,
+                only_missing=body.only_needed,
+                use_whisper=body.use_whisper,
+                limit=body.lyrics_limit,
+                progress_cb=lyr_cb,
+            )
+            lyrics_written = lres["written"]
+            lyrics_total = lres["total"]
+
+        set_job(progress=97, stage="запускаю рескан Navidrome")
+        nd.start_scan(full=False)
+        parts = []
+        if body.fix_tags:
+            parts.append(f"теги/обложки: {tags_ok}/{tags_total}")
+        if body.fix_lyrics:
+            parts.append(f"тексты: {lyrics_written}/{lyrics_total}")
+        set_job(
+            status="done",
+            stage="",
+            progress=100,
+            summary="Готово — " + ", ".join(parts) + ", запущен рескан Navidrome",
+        )
+
+    return start_background_job("library_fix_all", "привожу треки в порядок (теги, обложки, тексты)", task)
 
 
 @app.post("/api/playlists/prompt")
