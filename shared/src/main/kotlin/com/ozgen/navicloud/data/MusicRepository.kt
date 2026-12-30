@@ -603,10 +603,25 @@ class MusicRepository @Inject constructor(
      * fallback (LRCLIB, ayar açıksa + online + sanatçı/başlık varsa). Yalnız POZİTİF sonuç
      * cache'lenir → ayar sonradan açılınca yeniden denenir. Sessiz fail (hata → null).
      */
-    private var aiFallback: (suspend (artist: String, title: String) -> Lyrics?)? = null
+    private suspend fun aiCredentials(): Pair<String, String>? {
+        val server = servers.activeServer.first() ?: return null
+        return server.username to server.password
+    }
 
-    fun setAiLyricsFallback(provider: (suspend (artist: String, title: String) -> Lyrics?)?) {
-        aiFallback = provider
+    private var aiApi: com.ozgen.navicloud.data.ai.AiApi? = null
+
+    fun setAiApi(api: com.ozgen.navicloud.data.ai.AiApi?) {
+        aiApi = api
+    }
+
+    private suspend fun aiLyrics(artist: String, title: String, user: String, pass: String): Lyrics? {
+        val api = aiApi ?: return null
+        val dto = api.lyricsOne(artist, title, user, pass)
+        if (dto.lyrics.isBlank()) return null
+        return Lyrics(
+            synced = false,
+            lines = dto.lyrics.lines().filter { it.isNotBlank() }.map { LyricsLine(null, it.trim()) },
+        )
     }
 
     suspend fun lyrics(
@@ -639,8 +654,9 @@ class MusicRepository @Inject constructor(
         ) {
             result = runCatching { lrcLib.fetch(artist, title, album, durationSec) }.getOrNull()
             if (result == null && !artist.isNullOrBlank() && !title.isNullOrBlank()) {
-                result = aiFallback?.let { provider ->
-                    runCatching { provider(artist!!, title!!) }.getOrNull()
+                val creds = runCatching { aiCredentials() }.getOrNull()
+                if (creds != null) {
+                    result = runCatching { aiLyrics(artist!!, title!!, creds.first, creds.second) }.getOrNull()
                 }
             }
         }

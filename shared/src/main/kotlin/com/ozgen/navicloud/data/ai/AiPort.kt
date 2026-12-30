@@ -50,16 +50,24 @@ interface AiApi {
     suspend fun status(): AiStatusDto
 
     @POST("run")
-    suspend fun runPlaylists(): AiRunAck
+    suspend fun runPlaylists(
+        @Query("u") user: String,
+        @Query("p") pass: String,
+    ): AiRunAck
 
     @GET("lyrics_one")
-    suspend fun lyricsOne(@Query("artist") artist: String, @Query("title") title: String): AiLyricsDto
+    suspend fun lyricsOne(
+        @Query("artist") artist: String,
+        @Query("title") title: String,
+        @Query("u") user: String,
+        @Query("p") pass: String,
+    ): AiLyricsDto
 }
 
 interface AiPort {
     val baseUrl: String
     suspend fun status(): AiStatusDto
-    suspend fun runPlaylists(): AiRunAck
+    suspend fun runPlaylists(user: String, pass: String): AiRunAck
 }
 
 class AiRepository(
@@ -74,11 +82,13 @@ class AiRepository(
         .build()
         .create(AiApi::class.java)
 
-    override suspend fun status(): AiStatusDto = api.status()
-    override suspend fun runPlaylists(): AiRunAck = api.runPlaylists()
+    val apiRef: AiApi get() = api
 
-    suspend fun lyrics(artist: String, title: String): Lyrics? {
-        val dto = api.lyricsOne(artist, title)
+    override suspend fun status(): AiStatusDto = api.status()
+    override suspend fun runPlaylists(user: String, pass: String): AiRunAck = api.runPlaylists(user, pass)
+
+    suspend fun lyrics(artist: String, title: String, user: String, pass: String): Lyrics? {
+        val dto = api.lyricsOne(artist, title, user, pass)
         if (dto.lyrics.isBlank()) return null
         return Lyrics(
             synced = false,

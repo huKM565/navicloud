@@ -99,9 +99,10 @@ object AppModule {
         okHttp: OkHttpClient,
         json: Json,
         musicRepository: MusicRepository,
+        serverSource: com.ozgen.navicloud.data.ServerSource,
     ): com.ozgen.navicloud.data.ai.AiRepository {
         val ai = com.ozgen.navicloud.data.ai.AiRepository(okHttp, json)
-        musicRepository.setAiLyricsFallback { artist, title -> ai.lyrics(artist, title) }
+        musicRepository.setAiApi(ai.apiRef)
         return ai
     }
 

@@ -1,5 +1,6 @@
 package com.ozgen.navicloud.desktop
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -119,7 +120,7 @@ private fun runApp() = application {
         val downloads = DesktopDownloads(servers, okHttp)
         val music = MusicRepository(servers, InMemoryApiCacheStore(), json, offline, okHttp, DesktopLyricsSettings())
         val aiRepository = com.ozgen.navicloud.data.ai.AiRepository(okHttp, json)
-        music.setAiLyricsFallback { artist, title -> aiRepository.lyrics(artist, title) }
+        music.setAiApi(aiRepository.apiRef)
         val queueCore = com.ozgen.navicloud.playback.QueueCore(
             music, downloads, offline, FileQueueStateStore(), json,
         )

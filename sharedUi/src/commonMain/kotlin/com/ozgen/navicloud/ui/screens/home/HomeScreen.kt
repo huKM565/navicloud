@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,7 @@ import kotlinx.coroutines.Job
 import com.ozgen.navicloud.playback.PlayerController
 import com.ozgen.navicloud.playback.PlaybackContext
 import com.ozgen.navicloud.data.MusicRepository
+import com.ozgen.navicloud.data.ServerSource
 import com.ozgen.navicloud.core.model.Playlist
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.ViewModel
@@ -81,6 +83,7 @@ class AiHomeViewModel(
     private val ai: com.ozgen.navicloud.data.ai.AiRepository?,
     private val repo: MusicRepository,
     private val player: PlayerController,
+    private val servers: ServerSource,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AiHomeUiState())
     val state: StateFlow<AiHomeUiState> = _state
@@ -124,7 +127,12 @@ class AiHomeViewModel(
         if (ai == null) return
         viewModelScope.launch {
             _state.update { it.copy(error = "") }
-            runCatching { ai.runPlaylists() }
+            val server = runCatching { servers.activeServer.first() }.getOrNull()
+            if (server == null) {
+                _state.update { it.copy(error = "Нет активного сервера") }
+                return@launch
+            }
+            runCatching { ai.runPlaylists(server.username, server.password) }
                 .onSuccess { ack ->
                     if (!ack.error.isNullOrBlank()) {
                         _state.update { it.copy(error = ack.error ?: "?") }
@@ -165,7 +173,7 @@ class AiHomeViewModel(
 @Composable
 fun HomeScreen(
     navController: NavController,
-    vm: AiHomeViewModel = containerViewModel { AiHomeViewModel(it.ai, it.music, it.player) },
+    vm: AiHomeViewModel = containerViewModel { AiHomeViewModel(it.ai, it.music, it.player, it.servers) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val strings = LocalStrings.current
