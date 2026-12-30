@@ -102,7 +102,7 @@ object DesktopPrefs {
         // Sabit uzaktan kumanda parolası (RC-7). null/boş → PIN modu.
         val remoteSecret: String? = null,
         // Uygulama dili (SYSTEM/TURKISH/ENGLISH). Varsayılan İngilizce.
-        val language: String = com.ozgen.navicloud.i18n.AppLanguage.ENGLISH.name,
+        val language: String = com.ozgen.navicloud.i18n.AppLanguage.SYSTEM.name,
         // Görünüm: UI ölçeği (sistem density çarpanı). 1f = Otomatik (sisteme uy).
         val uiScale: Float = 1f,
         // Görünüm: albüm/kapak grid hedef genişliği (dp). Küçük=daha çok kolon (sıkışık).
@@ -575,6 +575,7 @@ fun DesktopSettingsScreen(navController: NavHostController) {
             title = s.settingsLanguage,
             subtitle = when (language) {
                 AppLanguage.SYSTEM -> s.languageSystem
+                AppLanguage.RUSSIAN -> s.languageRussian
                 AppLanguage.TURKISH -> s.languageTurkish
                 AppLanguage.ENGLISH -> s.languageEnglish
                 AppLanguage.GERMAN -> s.languageGerman
@@ -738,6 +739,7 @@ fun DesktopSettingsScreen(navController: NavHostController) {
                             Text(
                                 when (l) {
                                     AppLanguage.SYSTEM -> s.languageSystem
+                                    AppLanguage.RUSSIAN -> s.languageRussian
                                     AppLanguage.TURKISH -> s.languageTurkish
                                     AppLanguage.ENGLISH -> s.languageEnglish
                                     AppLanguage.GERMAN -> s.languageGerman

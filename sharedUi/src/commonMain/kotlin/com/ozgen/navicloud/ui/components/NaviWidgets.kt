@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
@@ -86,6 +87,7 @@ fun NaviChip(
 ) {
     Box(
         modifier = modifier
+            .clip(CircleShape)
             .background(
                 if (selected) Color.White else MaterialTheme.colorScheme.surfaceContainerHigh,
                 CircleShape,
@@ -96,7 +98,7 @@ fun NaviChip(
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) Color(0xFF0F0F14) else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

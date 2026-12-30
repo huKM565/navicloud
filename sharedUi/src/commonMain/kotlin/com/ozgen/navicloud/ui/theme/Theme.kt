@@ -37,16 +37,17 @@ private fun darkColors(appearance: AppearancePreferences, autoAccent: Color?) = 
     val surfaceHigh = if (appearance.preferPitchBlack) Color.Black else SurfaceHigh
     val onAccent = if (accent.luminance() >= 0.42f) Color(0xFF101014) else Color.White
     val accentContainer = accent.copy(alpha = 0.72f).compositeOver(background)
+    val onAccentContainer = if (accentContainer.luminance() >= 0.42f) Color(0xFF101014) else TextPrimary
 
     darkColorScheme(
         primary = accent,
         onPrimary = onAccent,
         primaryContainer = accentContainer,
-        onPrimaryContainer = TextPrimary,
+        onPrimaryContainer = onAccentContainer,
         secondary = accent,
         onSecondary = onAccent,
         secondaryContainer = accentContainer,
-        onSecondaryContainer = TextPrimary,
+        onSecondaryContainer = onAccentContainer,
         tertiary = accent,
         onTertiary = onAccent,
         background = background,

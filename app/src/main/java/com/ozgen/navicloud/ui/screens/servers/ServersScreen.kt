@@ -486,6 +486,7 @@ fun ServersScreen(navController: NavController, vm: SettingsViewModel = hiltView
             title = strings.settingsLanguage,
             subtitle = when (language) {
                 AppLanguage.SYSTEM -> strings.languageSystem
+                AppLanguage.RUSSIAN -> strings.languageRussian
                 AppLanguage.TURKISH -> strings.languageTurkish
                 AppLanguage.ENGLISH -> strings.languageEnglish
                 AppLanguage.GERMAN -> strings.languageGerman
@@ -628,6 +629,7 @@ fun ServersScreen(navController: NavController, vm: SettingsViewModel = hiltView
                             Text(
                                 when (l) {
                                     AppLanguage.SYSTEM -> strings.languageSystem
+                                    AppLanguage.RUSSIAN -> strings.languageRussian
                                     AppLanguage.TURKISH -> strings.languageTurkish
                                     AppLanguage.ENGLISH -> strings.languageEnglish
                                     AppLanguage.GERMAN -> strings.languageGerman

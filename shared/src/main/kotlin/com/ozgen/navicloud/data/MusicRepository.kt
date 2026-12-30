@@ -160,6 +160,27 @@ class MusicRepository @Inject constructor(
     private val _starredVersion = MutableStateFlow(0)
     val starredVersion: StateFlow<Int> = _starredVersion
 
+    private val _libraryVersion = MutableStateFlow(0)
+    val libraryVersion: StateFlow<Int> = _libraryVersion
+
+    suspend fun invalidateLibraryCache() {
+        invalidate(
+            "allsongs:",
+            "albums:",
+            "album:",
+            "artists",
+            "artist:",
+            "playlists",
+            "playlist:",
+            "search:",
+            "home",
+            "lyrics:",
+            "foryou:",
+        )
+        _playlistsVersion.update { it + 1 }
+        _libraryVersion.update { it + 1 }
+    }
+
     private suspend fun serverPrefix(): String =
         "${servers.activeServer.first()?.id ?: 0}:"
 
@@ -290,7 +311,7 @@ class MusicRepository @Inject constructor(
 
     suspend fun search(query: String): SearchResult =
         cached("search:$query", TTL_SEARCH) {
-            val r = api().search3(query).unwrap().searchResult3
+            val r = api().search3(query, artistCount = 25, albumCount = 40, songCount = 100).unwrap().searchResult3
             SearchResult(
                 artists = r?.artist.orEmpty().map { it.toModel() }.distinctBy { it.id },
                 albums = r?.album.orEmpty().map { it.toModel() }.distinctBy { it.id },
@@ -654,17 +675,18 @@ class MusicRepository @Inject constructor(
         var result = best
             ?.let { Lyrics(synced = it.synced, lines = it.line.map { l -> LyricsLine(l.start, l.value) }) }
             ?.takeIf { it.lines.isNotEmpty() }
-        // 2) İnternet fallback (LRCLIB)
         if (result == null &&
             !offline.offlineMode.first() &&
             lyricsSettings.internetLyricsEnabled.first() &&
-            !artist.isNullOrBlank() && !title.isNullOrBlank()
+            !title.isNullOrBlank()
         ) {
-            result = runCatching { lrcLib.fetch(artist, title, album, durationSec) }.getOrNull()
-            if (result == null && !artist.isNullOrBlank() && !title.isNullOrBlank()) {
+            if (!artist.isNullOrBlank()) {
+                result = runCatching { lrcLib.fetch(artist, title, album, durationSec) }.getOrNull()
+            }
+            if (result == null) {
                 val creds = runCatching { aiCredentials() }.getOrNull()
                 if (creds != null) {
-                    result = runCatching { aiLyrics(artist!!, title!!, creds.first, creds.second) }.getOrNull()
+                    result = runCatching { aiLyrics(artist.orEmpty(), title, creds.first, creds.second) }.getOrNull()
                 }
             }
         }

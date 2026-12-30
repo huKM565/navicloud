@@ -166,6 +166,11 @@ class LibraryViewModel(
                 if (_state.value.tab == LibraryTab.FAVORITES) load(force = false)
             }
         }
+        viewModelScope.launch {
+            repo.libraryVersion.drop(1).collect {
+                load(force = true)
+            }
+        }
     }
 
     fun selectTab(tab: LibraryTab) {
@@ -323,15 +328,36 @@ fun LibraryScreen(navController: NavController, vm: LibraryViewModel = container
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        val tabCount = when (state.tab) {
+            LibraryTab.PLAYLISTS -> state.playlists.count { q.isEmpty() || it.name.contains(q, true) }
+            LibraryTab.ALBUMS -> state.albums.count { q.isEmpty() || it.name.contains(q, true) || it.artist?.contains(q, true) == true }
+            LibraryTab.ARTISTS -> state.artists.count { q.isEmpty() || it.name.contains(q, true) }
+            LibraryTab.SONGS -> state.songs.count { q.isEmpty() || it.title.contains(q, true) || it.artist?.contains(q, true) == true }
+            LibraryTab.FAVORITES -> state.starred?.songs.orEmpty().count { q.isEmpty() || it.title.contains(q, true) || it.artist?.contains(q, true) == true }
+            LibraryTab.DOWNLOADS -> downloads.count { q.isEmpty() || it.title.contains(q, true) || it.artist?.contains(q, true) == true }
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                strings.libraryTitle,
-                style = MaterialTheme.typography.headlineMedium,
+            Row(
                 modifier = Modifier.weight(1f),
-            )
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    strings.libraryTitle,
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                if (!state.loading || tabCount > 0) {
+                    Text(
+                        tabCount.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                }
+            }
             // Aktif indirme varsa ilerleme rozeti — dokununca indirme yönetimi
             val activeDl = activeDownload
             if (activeDl != null) {

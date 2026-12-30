@@ -10,11 +10,11 @@ import java.util.Locale
  * Uygulama dili. SYSTEM → JVM varsayılan locale'ine göre TR/DE/EN çözülür.
  * Ayarlardan elle TURKISH/ENGLISH/GERMAN seçilebilir.
  */
-enum class AppLanguage { SYSTEM, TURKISH, ENGLISH, GERMAN }
+enum class AppLanguage { SYSTEM, RUSSIAN, TURKISH, ENGLISH, GERMAN }
 
-/** SYSTEM'i somut dile indirger (locale dili tr→TR, de→GERMAN, aksi EN). */
 fun AppLanguage.resolved(): AppLanguage = when (this) {
     AppLanguage.SYSTEM -> when (Locale.getDefault().language) {
+        "ru" -> AppLanguage.RUSSIAN
         "tr" -> AppLanguage.TURKISH
         "de" -> AppLanguage.GERMAN
         else -> AppLanguage.ENGLISH
@@ -23,21 +23,17 @@ fun AppLanguage.resolved(): AppLanguage = when (this) {
 }
 
 fun stringsFor(language: AppLanguage): Strings = when (language.resolved()) {
+    AppLanguage.RUSSIAN -> RuStrings
     AppLanguage.TURKISH -> TrStrings
     AppLanguage.GERMAN -> DeStrings
     else -> EnStrings
 }
 
-// Kayıtlı tercih yoksa varsayılan İngilizce (SYSTEM değil) — uluslararası varsayılan.
 fun appLanguageOf(name: String?): AppLanguage =
-    runCatching { AppLanguage.valueOf(name ?: "") }.getOrDefault(AppLanguage.ENGLISH)
+    runCatching { AppLanguage.valueOf(name ?: "") }.getOrDefault(AppLanguage.SYSTEM)
 
-/**
- * Compose dışı (toast, tepsi menüsü, pencere) kod için dil erişim noktası.
- * Compose tarafı LocalStrings kullanır. Uygulama açılışında/ayar değişince güncellenir.
- */
 object I18n {
     @Volatile
-    var language: AppLanguage = AppLanguage.ENGLISH
+    var language: AppLanguage = AppLanguage.SYSTEM
     val strings: Strings get() = stringsFor(language)
 }

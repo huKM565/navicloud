@@ -430,10 +430,25 @@ class AiHomeViewModel(
                 val st = runCatching { ai.status() }.getOrNull() ?: break
                 _state.update { applyStatus(it, st) }
                 if (st.status != "running") {
-                    if (st.status == "done" && st.scan_id.isNotBlank() && st.scan_id != lastAutoOpenedScanId) {
-                        lastAutoOpenedScanId = st.scan_id
-                        if (st.kind == "tags_scan") openTagPreview(st.scan_id)
-                        else if (st.kind == "duplicates_scan") openDuplicatesPreview(st.scan_id)
+                    if (st.status == "done") {
+                        if (st.kind in setOf(
+                                "tags_apply",
+                                "library_fix_all",
+                                "lyrics_batch",
+                                "download",
+                                "duplicates_apply",
+                                "playlists_auto",
+                                "playlists_prompt",
+                                "playlists_improve",
+                            )
+                        ) {
+                            runCatching { repo.invalidateLibraryCache() }
+                        }
+                        if (st.scan_id.isNotBlank() && st.scan_id != lastAutoOpenedScanId) {
+                            lastAutoOpenedScanId = st.scan_id
+                            if (st.kind == "tags_scan") openTagPreview(st.scan_id)
+                            else if (st.kind == "duplicates_scan") openDuplicatesPreview(st.scan_id)
+                        }
                     }
                     break
                 }
@@ -493,7 +508,7 @@ fun HomeScreen(
         ),
         ActionTileSpec(
             title = "Теги, обложки и тексты",
-            subtitle = "Названия, артисты, альбом, год, жанр, обложка и .lrc",
+            subtitle = "Названия, артисты, альбом, год, жанр, обложка и тексты",
             icon = Icons.Rounded.AutoFixHigh,
             onClick = { vm.openModal(HomeModal.FIX_LIBRARY) },
         ),
@@ -896,7 +911,7 @@ private fun FixLibraryDialog(vm: AiHomeViewModel) {
     var fixTags by remember { mutableStateOf(true) }
     var fixLyrics by remember { mutableStateOf(true) }
     var onlyNeeded by remember { mutableStateOf(true) }
-    var useWhisper by remember { mutableStateOf(true) }
+    var useWhisper by remember { mutableStateOf(false) }
     var lyricsLimit by remember { mutableIntStateOf(0) }
 
     AlertDialog(
@@ -908,7 +923,7 @@ private fun FixLibraryDialog(vm: AiHomeViewModel) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "Очищает названия и артистов от мусора, подтягивает альбом, год, жанр и обложки (Deezer/iTunes), затем добирает тексты .lrc (LRCLIB + Whisper на .122) и запускает рескан Navidrome.",
+                    "Очищает названия и артистов от мусора, подтягивает альбом, год, жанр и обложки (Deezer/iTunes), затем ищет тексты песен (LRCLIB + поиск нейронки через SearXNG) и запускает рескан Navidrome.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -916,12 +931,12 @@ private fun FixLibraryDialog(vm: AiHomeViewModel) {
                     Switch(checked = fixTags, onCheckedChange = { fixTags = it })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Тексты песен (.lrc)", Modifier.weight(1f))
+                    Text("Тексты песен (LRCLIB + SearXNG)", Modifier.weight(1f))
                     Switch(checked = fixLyrics, onCheckedChange = { fixLyrics = it })
                 }
                 if (fixLyrics) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Whisper + LLM если нет в LRCLIB", Modifier.weight(1f))
+                        Text("Whisper, если не нашлось в поиске", Modifier.weight(1f))
                         Switch(checked = useWhisper, onCheckedChange = { useWhisper = it })
                     }
                     Text("Лимит треков для текстов:", style = MaterialTheme.typography.labelMedium)

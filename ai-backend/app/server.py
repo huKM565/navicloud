@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import threading
 import time
@@ -9,9 +10,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.clients import (
+    DATA_DIR,
     LLM_URL,
     MUSIC_DIR,
     MUSIC_TRASH_DIR,
+    NAVIDROME_PASSWORD,
+    NAVIDROME_USER,
     WHISPER_URL,
     LlmClient,
     NavidromeClient,
@@ -23,6 +27,7 @@ from app.duplicates import move_to_trash, scan_duplicates
 from app.lyrics import batch_generate_lyrics, resolve_single_lyrics
 from app.playlists import auto_build_playlists, build_vibe_queue, improve_playlist, prompt_build_playlist
 from app.tags import list_audio_files, propose_tags_for_tracks, read_track_info, write_track_tags
+from app.watcher import get_watcher_status, start_music_watcher
 
 app = FastAPI(title="navicloud-ai")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -40,6 +45,7 @@ whisper_client = WhisperClient()
 
 AUTH_CACHE: dict[str, float] = {}
 AUTH_LOCK = threading.Lock()
+LAST_ND_CREDS: list[str] = []
 
 STATE_LOCK = threading.Lock()
 JOB_STATE = {
@@ -56,8 +62,41 @@ JOB_STATE = {
     "summary": "",
 }
 
+SCANS_PATH = os.path.join(DATA_DIR, "scans.json")
+SCANS_LOCK = threading.Lock()
 TAG_SCANS: dict[str, list[dict]] = {}
 DUP_SCANS: dict[str, list[dict]] = {}
+
+
+def _load_scans():
+    if not os.path.isfile(SCANS_PATH):
+        return
+    try:
+        data = json.load(open(SCANS_PATH, encoding="utf-8"))
+        if isinstance(data, dict):
+            with SCANS_LOCK:
+                if isinstance(data.get("tags"), dict):
+                    TAG_SCANS.update(data["tags"])
+                if isinstance(data.get("dups"), dict):
+                    DUP_SCANS.update(data["dups"])
+    except Exception:
+        pass
+
+
+def _save_scans():
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with SCANS_LOCK:
+            payload = {"tags": dict(TAG_SCANS), "dups": dict(DUP_SCANS)}
+        tmp = SCANS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False)
+        os.replace(tmp, SCANS_PATH)
+    except Exception:
+        pass
+
+
+_load_scans()
 
 
 def verify_navidrome(user: str, password: str) -> NavidromeClient:
@@ -69,6 +108,8 @@ def verify_navidrome(user: str, password: str) -> NavidromeClient:
     with AUTH_LOCK:
         exp = AUTH_CACHE.get(key, 0.0)
     if exp > now:
+        with AUTH_LOCK:
+            LAST_ND_CREDS[:] = [user, password]
         return nd
     try:
         nd.ping()
@@ -76,7 +117,27 @@ def verify_navidrome(user: str, password: str) -> NavidromeClient:
         raise HTTPException(401, f"Ошибка авторизации Navidrome: {exc}")
     with AUTH_LOCK:
         AUTH_CACHE[key] = now + 120.0
+        LAST_ND_CREDS[:] = [user, password]
     return nd
+
+
+def _get_watcher_nd_client() -> NavidromeClient | None:
+    if NAVIDROME_USER and NAVIDROME_PASSWORD:
+        return NavidromeClient(NAVIDROME_USER, NAVIDROME_PASSWORD)
+    with AUTH_LOCK:
+        if len(LAST_ND_CREDS) == 2:
+            return NavidromeClient(LAST_ND_CREDS[0], LAST_ND_CREDS[1])
+    return None
+
+
+def _is_job_busy() -> bool:
+    with STATE_LOCK:
+        return JOB_STATE["status"] == "running"
+
+
+@app.on_event("startup")
+def _startup_watcher():
+    start_music_watcher(llm_client, _is_job_busy, _get_watcher_nd_client)
 
 
 def set_job(**kwargs):
@@ -130,7 +191,7 @@ class FixAllLibraryBody(AuthBody):
     fix_tags: bool = True
     fix_lyrics: bool = True
     only_needed: bool = True
-    use_whisper: bool = True
+    use_whisper: bool = False
     lyrics_limit: int = 0
 
 
@@ -162,7 +223,7 @@ class TagApplyBody(AuthBody):
 
 class LyricsBatchBody(AuthBody):
     only_missing: bool = True
-    use_whisper: bool = True
+    use_whisper: bool = False
     limit: int = 30
 
 
@@ -211,6 +272,11 @@ def status():
     return get_job()
 
 
+@app.get("/api/watcher/status")
+def watcher_status():
+    return get_watcher_status()
+
+
 @app.post("/run")
 def legacy_run(u: str = Query(""), p: str = Query("")):
     nd = verify_navidrome(u, p)
@@ -238,15 +304,17 @@ def lyrics_one(
     p: str = Query(""),
     whisper: bool = Query(False),
 ):
-    verify_navidrome(u, p)
+    nd = verify_navidrome(u, p)
     res = resolve_single_lyrics(
         artist=artist,
         title=title,
         llm=llm_client,
         whisper=whisper_client,
         use_whisper=whisper,
-        save_to_disk=False,
+        save_to_disk=True,
     )
+    if res.get("lyrics") and res.get("source") not in {"local", "none"}:
+        threading.Thread(target=nd.start_scan, kwargs={"full": False}, daemon=True).start()
     return res
 
 
@@ -429,9 +497,11 @@ def api_tags_scan(body: TagScanBody):
             set_job(progress=max(5, pct), done=done, total=total, stage=stage)
 
         proposals = propose_tags_for_tracks(tracks, llm_client, progress_cb=cb, only_needed=body.only_needed)
-        TAG_SCANS[job_id] = proposals
-        while len(TAG_SCANS) > 10:
-            TAG_SCANS.pop(next(iter(TAG_SCANS)))
+        with SCANS_LOCK:
+            TAG_SCANS[job_id] = proposals
+            while len(TAG_SCANS) > 10:
+                TAG_SCANS.pop(next(iter(TAG_SCANS)))
+        _save_scans()
         set_job(
             status="done",
             stage="",
@@ -516,7 +586,7 @@ def api_lyrics_batch(body: LyricsBatchBody):
             summary=f"Тексты записаны для {res['written']} из {res['total']} треков (ошибок/пустых: {res['failed']})",
         )
 
-    return start_background_job("lyrics_batch", "поиск и генерация текстов песен", task)
+    return start_background_job("lyrics_batch", "поиск текстов песен (LRCLIB + SearXNG)", task)
 
 
 @app.post("/api/download/search")
@@ -562,9 +632,11 @@ def api_duplicates_scan(body: AuthBody):
             set_job(progress=max(5, pct), done=done, total=total, stage=stage)
 
         res = scan_duplicates(MUSIC_DIR, progress_cb=cb)
-        DUP_SCANS[job_id] = res["groups"]
-        while len(DUP_SCANS) > 10:
-            DUP_SCANS.pop(next(iter(DUP_SCANS)))
+        with SCANS_LOCK:
+            DUP_SCANS[job_id] = res["groups"]
+            while len(DUP_SCANS) > 10:
+                DUP_SCANS.pop(next(iter(DUP_SCANS)))
+        _save_scans()
         extra_cnt = sum(len(g["remove"]) for g in res["groups"])
         set_job(
             status="done",
