@@ -5,6 +5,7 @@ import time
 
 from app.clients import DATA_DIR, LlmClient, MUSIC_DIR, NavidromeClient
 from app.lyrics import resolve_single_lyrics
+from app.profiles import index_single_file
 from app.tags import list_audio_files, propose_tags_for_tracks, read_track_info, write_track_tags
 
 WATCHER_STATE_PATH = os.path.join(DATA_DIR, "watcher_seen.json")
@@ -127,6 +128,11 @@ def _process_new_file(path: str, llm: LlmClient, get_nd_client):
             )
         except Exception:
             pass
+
+    try:
+        index_single_file(path, llm)
+    except Exception:
+        pass
 
     mark_file_seen(path)
     label = f"{final_artist} — {final_title}".strip(" —") or rel

@@ -6,6 +6,7 @@ import re
 import secrets
 import socket
 import time
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urlparse
 
@@ -214,9 +215,11 @@ class LlmClient:
         temperature: float = 0.25,
         timeout: float = 300.0,
         retries: int = 3,
+        reasoning: str | None = None,
     ) -> str:
+        model = f"local-{reasoning}" if reasoning and self.model == "local" else self.model
         payload = {
-            "model": self.model,
+            "model": model,
             "messages": messages,
             "temperature": temperature,
         }
@@ -684,3 +687,141 @@ def fetch_page_text(url: str, max_chars: int = 16000, hint_terms: list[str] | No
             continue
 
     return {"ok": False, "url": clean_url, "error": last_err}
+
+
+def _format_searxng_block(query: str, results: list[dict]) -> str:
+    if not results:
+        return f'Запрос "{query}": ничего не найдено.'
+    lines = [f'Запрос "{query}":']
+    for idx, item in enumerate(results, 1):
+        snippet = item.get("content") or ""
+        if len(snippet) > 220:
+            snippet = snippet[:220] + "..."
+        lines.append(f"{idx}. {item['title']} | {item['url']}")
+        if snippet:
+            lines.append(f"   {snippet}")
+    return "\n".join(lines)
+
+
+def _compact_fetched_messages(messages: list[dict]):
+    for msg in messages[2:]:
+        if msg.get("role") == "user" and isinstance(msg.get("content"), str) and msg["content"].startswith("Страница "):
+            first_line = msg["content"].splitlines()[0]
+            msg["content"] = f"{first_line}\n<содержимое предыдущей страницы скрыто>"
+
+
+def chat_json_with_searxng(
+    llm: LlmClient,
+    system: str,
+    user: str,
+    temperature: float = 0.25,
+    max_steps: int = 6,
+    progress_cb=None,
+    progress_pct: int = 50,
+    progress_done: int = 0,
+    progress_total: int = 0,
+    reasoning: str | None = None,
+):
+    tools_hint = (
+        "\n\nУ тебя есть доступ к поиску в интернете через SearXNG.\n"
+        "Если ты не уверен в реальном звучании, жанре, настроении или тематике какого-либо трека, исполнителя или отсылки из запроса пользователя — "
+        "НЕ угадывай, а сначала поищи в интернете, вернув ТОЛЬКО JSON-действие:\n"
+        '- Поиск (1 запрос или сразу до 4 запросов за раз): {"action": "search", "queries": ["запрос 1", "запрос 2"]}\n'
+        '- Открыть конкретную страницу из выдачи: {"action": "fetch", "url": "https://..."}\n'
+        "Когда информации достаточно (или всё уже понятно из переданных профилей треков) — верни сразу итоговый JSON-ответ БЕЗ поля action."
+    )
+    messages: list[dict] = [
+        {"role": "system", "content": system + tools_hint},
+        {"role": "user", "content": user},
+    ]
+    searched: set[str] = set()
+    fetched: set[str] = set()
+
+    for step in range(max(1, max_steps)):
+        is_last = step == max_steps - 1
+        reply = llm.chat_messages(messages, temperature=temperature, timeout=300.0, retries=3, reasoning=reasoning)
+        messages.append({"role": "assistant", "content": reply})
+
+        try:
+            obj = extract_json(reply)
+        except ValueError:
+            if is_last:
+                raise
+            messages.append({
+                "role": "user",
+                "content": "Верни строго валидный JSON: либо поисковое действие (search/fetch), либо итоговый JSON-ответ.",
+            })
+            continue
+
+        action = ""
+        if isinstance(obj, dict) and isinstance(obj.get("action"), str):
+            action = obj["action"].strip().lower()
+
+        if action not in {"search", "fetch"}:
+            return obj
+
+        if is_last:
+            messages.append({
+                "role": "user",
+                "content": "Лимит поисковых шагов исчерпан. Теперь верни ТОЛЬКО итоговый JSON-ответ без поля action.",
+            })
+            final_reply = llm.chat_messages(messages, temperature=temperature, timeout=300.0, retries=3, reasoning=reasoning)
+            return extract_json(final_reply)
+
+        if action == "search":
+            raw_queries: list[str] = []
+            if isinstance(obj.get("queries"), list):
+                raw_queries.extend(str(q).strip() for q in obj["queries"] if str(q).strip())
+            if isinstance(obj.get("query"), str) and obj["query"].strip():
+                raw_queries.append(obj["query"].strip())
+            deduped: list[str] = []
+            for q in raw_queries:
+                low = q.lower()
+                if low not in searched and low not in {x.lower() for x in deduped}:
+                    deduped.append(q)
+                if len(deduped) >= 4:
+                    break
+            if not deduped:
+                messages.append({
+                    "role": "user",
+                    "content": "Эти запросы уже выполнялись или пустые. Используй другой запрос либо верни итоговый JSON-ответ без action.",
+                })
+                continue
+            for q in deduped:
+                searched.add(q.lower())
+            if progress_cb:
+                label = ", ".join(deduped)[:70]
+                progress_cb(progress_pct, progress_done, progress_total, f"гуглю через SearXNG: {label}")
+            with ThreadPoolExecutor(max_workers=min(4, len(deduped))) as pool:
+                results_list = list(pool.map(lambda q: searxng_search(q, limit=6), deduped))
+            blocks = [_format_searxng_block(q, res) for q, res in zip(deduped, results_list)]
+            messages.append({
+                "role": "user",
+                "content": "Результаты поиска SearXNG:\n\n" + "\n\n".join(blocks) + "\n\nМожешь сделать ещё search/fetch или вернуть итоговый JSON-ответ.",
+            })
+            continue
+
+        url = str(obj.get("url") or "").strip()
+        if not url or url in fetched:
+            messages.append({
+                "role": "user",
+                "content": "URL пустой или уже загружался. Выбери другой URL, сделай новый search или верни итоговый JSON-ответ.",
+            })
+            continue
+        fetched.add(url)
+        if progress_cb:
+            progress_cb(progress_pct, progress_done, progress_total, f"читаю страницу: {url[:65]}")
+        page = fetch_page_text(url, max_chars=6000)
+        _compact_fetched_messages(messages)
+        if page.get("ok"):
+            messages.append({
+                "role": "user",
+                "content": f"Страница {page.get('url', url)}:\n{page.get('text', '')}\n\nИспользуй эти факты и верни итоговый JSON-ответ (или сделай ещё search).",
+            })
+        else:
+            messages.append({
+                "role": "user",
+                "content": f"Не удалось загрузить {url}: {page.get('error', 'ошибка')}. Попробуй другой URL, новый search или верни итоговый JSON-ответ.",
+            })
+
+    raise RuntimeError("Не удалось получить итоговый JSON от LLM")

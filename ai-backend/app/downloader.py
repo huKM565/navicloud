@@ -10,6 +10,7 @@ from yt_dlp import YoutubeDL
 
 from app.clients import LlmClient, MUSIC_DIR, NavidromeClient, PROXY_URL
 from app.lyrics import resolve_single_lyrics
+from app.profiles import index_single_file
 from app.tags import propose_tags_for_tracks, read_track_info, write_track_tags
 from app.watcher import mark_file_seen
 
@@ -183,6 +184,11 @@ def download_and_tag(url: str, llm: LlmClient, nd: NavidromeClient, progress_cb=
             except Exception:
                 pass
         mark_file_seen(dest_path)
+
+        try:
+            index_single_file(dest_path, llm)
+        except Exception:
+            pass
 
         if progress_cb:
             progress_cb(95, 0, 0, "запускаю скан Navidrome")

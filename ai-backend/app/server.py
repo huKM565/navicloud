@@ -26,6 +26,7 @@ from app.downloader import download_and_tag, search_youtube
 from app.duplicates import move_to_trash, scan_duplicates
 from app.lyrics import batch_generate_lyrics, resolve_single_lyrics
 from app.playlists import auto_build_playlists, build_vibe_queue, improve_playlist, prompt_build_playlist
+from app.profiles import ensure_track_profiles, get_profiles_stats
 from app.tags import list_audio_files, propose_tags_for_tracks, read_track_info, write_track_tags
 from app.watcher import get_watcher_status, start_music_watcher
 
@@ -275,6 +276,33 @@ def status():
 @app.get("/api/watcher/status")
 def watcher_status():
     return get_watcher_status()
+
+
+@app.post("/api/profiles/status")
+def api_profiles_status(body: AuthBody):
+    verify_navidrome(body.u, body.p)
+    return get_profiles_stats()
+
+
+@app.post("/api/profiles/rebuild")
+def api_profiles_rebuild(body: AuthBody):
+    nd = verify_navidrome(body.u, body.p)
+
+    def task(_jid):
+        def cb(pct, done, total, stage):
+            set_job(progress=pct, done=done, total=total, stage=stage)
+        songs = nd.all_songs()
+        profiles = ensure_track_profiles(
+            songs, llm_client, progress_cb=cb, run_llm=True, force_rebuild=True, pct_start=5, pct_end=98
+        )
+        set_job(
+            status="done",
+            stage="",
+            progress=100,
+            summary=f"Проиндексировано треков: {len(profiles)}",
+        )
+
+    return start_background_job("profiles_rebuild", "индексация профилей треков (звук + тексты + SearXNG)", task)
 
 
 @app.post("/run")
