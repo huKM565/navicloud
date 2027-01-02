@@ -7,7 +7,7 @@ import secrets
 import socket
 import time
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 import httpx
 
@@ -131,8 +131,13 @@ class NavidromeClient:
 
     def post_form(self, endpoint: str, items: list[tuple[str, str]], timeout: float = 30.0) -> dict:
         pairs = list(self._auth_params().items()) + list(items)
+        body = urlencode(pairs).encode("utf-8")
         with make_http_client(timeout=timeout) as client:
-            resp = client.post(f"{self.base_url}/rest/{endpoint}", data=pairs)
+            resp = client.post(
+                f"{self.base_url}/rest/{endpoint}",
+                content=body,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
             resp.raise_for_status()
             data = resp.json()
         root = data.get("subsonic-response") or {}
